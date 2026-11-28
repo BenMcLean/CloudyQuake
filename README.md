@@ -146,24 +146,29 @@ it's already in the image.
 #### *Quake II* known issue
 **Known issue: player names don't stick.** A player's chosen name (from the
 login prompt, or a native client's own `name`) applies correctly for a
-moment at connect - the server log shows `<name> connected` - but gets
-reset to blank ("unnamed") shortly after, before the player actually
-spawns. Verified with a packet-level capture: the browser client's connect
-request genuinely does include the right name; the server even logs it
-correctly at that instant. It's the *next* step that loses it - the first
-routine post-connect userinfo sync (fteqw's generic, QuakeWorld-era
-per-key `setinfo` update mechanism, which fires automatically and isn't
-something `SERVER_ARGS`/`CLIENT_ARGS` control) rebuilds the player's
-*entire* userinfo string from an internal buffer that Quake II clients
-never actually populate (Quake II's own connect handshake sends userinfo
-as one raw string instead), silently wiping every key - name included -
-back to blank. This is a bug in fteqw itself (confirmed present in this
-project's own pinned `FTEQW_REF`), not something fixable from
-CloudyQuake's side - see `fte-team/fteqw`'s `engine/server/sv_user.c`
-(the `Q2SERVER`-gated branch of its `setinfo` command handler) if you want
-to dig into it yourself. Everything else about a match - joining,
-playing, chat, scores - works regardless; only the display name is
-affected.
+moment at connect - the server log shows `<name> connected` - but is
+replaced with "unnamed" shortly after, before the player actually spawns.
+Verified with a packet-level capture: the browser client's connect request
+does include the right name.
+
+The cause is in the fteqw *client*, in `CL_SendUserinfoUpdate`
+(`engine/client/cl_input.c`). An fteqw client and server talk to each other
+using the *Quake II* remaster's protocol (2023), in which the client sends
+its whole userinfo string whenever there are updates to sync. Updates are
+already queued when the client connects, and it sends them before it has
+received the server's first game data. At that point `cl.splitclients`, the
+number of split-screen seats, is still 0, and it's passed to
+`Q2EX_UserInfoToString` as the number of seats to include, so the result is
+an empty string. The server treats that message as the player's complete
+userinfo, clearing every key - name, skin, handedness and the rest - and then
+falls back to "unnamed".
+
+This was traced by reading the source of the pinned `FTEQW_REF`. It's a bug
+in fteqw itself, which CloudyQuake builds unmodified.
+[`ddmitry/fteqw`](https://github.com/ddmitry/fteqw/tree/upstream/q2ex-empty-userinfo)
+has a fix on its `upstream/q2ex-empty-userinfo` branch, which passes
+`max(1, cl.splitclients)` instead and never sends an empty userinfo string.
+Joining, playing, chat and scores work regardless.
 
 ### *Quake III Arena* (1999)
 

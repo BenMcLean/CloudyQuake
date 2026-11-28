@@ -136,16 +136,12 @@ fetch("config.json", { cache: "no-store" })
 		// are simply omitted (rather than sent empty) when there's
 		// nothing to set, so fteqw falls back to its own defaults.
 		//
-		// "+set name X"/"+set password X", not bare "+name X"/"+password
-		// X" - matches init-cloudyquake-config's own nativeClientCmd
-		// convenience string (see its PASSWORD_ARG), which has always used
-		// the explicit "+set" form. The bare form relies on fteqw falling
-		// an unrecognised startup command through to a same-named cvar,
-		// which turned out not to reliably apply before Quake II's own
-		// connect handshake reads it (surfaced as new players landing as
-		// "unnamed" on Quake II) - "+set" goes through the real,
-		// always-registered "set" command instead, sidestepping that
-		// fallback entirely.
+		// "+set name X"/"+set password X" is the same form that
+		// init-cloudyquake-config's nativeClientCmd convenience string uses
+		// (see its PASSWORD_ARG). Players showing up as "unnamed" on
+		// Quake II is a separate bug in the fteqw client, which the way
+		// these are passed doesn't affect - see the README's "Quake II
+		// known issue".
 		const nameArgs = config.playerName ? ["+set", "name", config.playerName] : [];
 		const passArgs = config.password ? ["+set", "password", config.password] : [];
 		// config.gamedirs mirrors fteqw-server's own extra "-game GAMEDIRS"
