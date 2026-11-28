@@ -1,0 +1,87 @@
+#Requires -RunAsAdministrator
+<#
+Lets this PC play CloudyQuake in Chrome from inside the LAN, on a router
+without NAT loopback. Run again if the server's LAN address changes, and run
+with -Remove before using this PC on another network.
+
+Copy this file to cloudyquake-lan.ps1 (which git ignores), then either change
+the example.com defaults below or pass -WebName, -BrokerName and -GameName.
+
+	.\cloudyquake-lan.ps1 myserver              # LAN hostname
+	.\cloudyquake-lan.ps1 10.0.0.5              # or LAN IP
+	.\cloudyquake-lan.ps1 myserver -Proxy other # TLS proxy on another machine
+	.\cloudyquake-lan.ps1 -Remove               # undo everything
+#>
+param(
+	[string]$Server,            # LAN hostname or IP of the CloudyQuake machine
+	[string]$Proxy = $Server,   # only if the TLS reverse proxy is elsewhere
+
+	# The public hostnames, as described under "Hostnames" in the README.
+	[string]$WebName    = 'quake.example.com',
+	[string]$BrokerName = 'quakebroker.example.com',
+	[string]$GameName   = 'quakeserver.example.com',
+
+	[switch]$Remove
+)
+$ErrorActionPreference = 'Stop'
+
+$hostsFile = "$env:windir\System32\drivers\etc\hosts"
+$tag    = '# cloudyquake-lan'
+$rule   = 'CloudyQuake LAN WebRTC'
+$policy = 'HKLM:\SOFTWARE\Policies\Google\Chrome\WebRtcLocalIpsAllowedUrls'
+
+# All private IPv4 addresses for a hostname or IP.
+function Resolve-LanAddress([string]$Name) {
+	try { $all = [System.Net.Dns]::GetHostAddresses($Name) }
+	catch { throw "Can't resolve '$Name'. Check the name, or use its IP address." }
+	$lan = @($all | ForEach-Object { $_.IPAddressToString } |
+		Where-Object { $_ -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)' })
+	if (-not $lan) { throw "'$Name' has no private IPv4 address (got: $($all -join ', '))." }
+	$lan
+}
+
+function Test-TcpPort([string]$Address, [int]$Port) {
+	$client = New-Object System.Net.Sockets.TcpClient
+	try { $client.ConnectAsync($Address, $Port).Wait(2000) -and $client.Connected }
+	catch { $false }
+	finally { $client.Dispose() }
+}
+
+# Look everything up before changing anything.
+if (-not $Remove) {
+	if (-not $Server) { throw 'Give the LAN hostname or IP of the server, or use -Remove.' }
+	$serverAddresses = @(Resolve-LanAddress $Server)
+	# A machine can have several addresses; use one where the proxy answers.
+	$proxyAddress = Resolve-LanAddress $Proxy |
+		Where-Object { Test-TcpPort $_ 443 } | Select-Object -First 1
+	if (-not $proxyAddress) { throw "Nothing answers on TCP port 443 at '$Proxy'." }
+	$gameAddress = if ($serverAddresses -contains $proxyAddress) { $proxyAddress }
+		else { $serverAddresses[0] }
+}
+
+# Clear anything from an earlier run.
+$lines = @(Get-Content $hostsFile | Where-Object { $_ -notlike "*$tag" })
+Remove-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue
+Remove-ItemProperty $policy -Name '1' -ErrorAction SilentlyContinue
+
+if (-not $Remove) {
+	$added = @(
+		"$proxyAddress $WebName $tag"
+		"$proxyAddress $BrokerName $tag"
+		"$gameAddress $GameName $tag"
+	)
+	$lines += $added
+
+	New-NetFirewallRule -DisplayName $rule -Direction Inbound -Action Allow `
+		-Protocol UDP -RemoteAddress $serverAddresses | Out-Null
+
+	if (-not (Test-Path $policy)) { New-Item $policy -Force | Out-Null }
+	New-ItemProperty $policy -Name '1' -Value "https://$WebName" `
+		-PropertyType String -Force | Out-Null
+}
+
+Set-Content $hostsFile $lines -Encoding ascii
+Clear-DnsClientCache
+
+if ($Remove) { 'Removed the LAN overrides.' } else { $added }
+'Quit Chrome completely and reopen it.'

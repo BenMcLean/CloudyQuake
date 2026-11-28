@@ -7,8 +7,8 @@
 # (4xx/5xx), since successful requests would drown out everything else.
 # nginx can't read env vars in its config, so write the filter it includes.
 if [ "${LOG_LEVEL:-normal}" = "verbose" ]; then
-    printf 'map $status $loggable { default 1; }\n' > /run/log-filter.conf
+	printf 'map $status $loggable { default 1; }\n' > /run/log-filter.conf
 else
-    printf 'map $status $loggable { ~^[23] 0; default 1; }\n' > /run/log-filter.conf
+	printf 'map $status $loggable { ~^[23] 0; default 1; }\n' > /run/log-filter.conf
 fi
 exec nginx -g 'daemon off;'

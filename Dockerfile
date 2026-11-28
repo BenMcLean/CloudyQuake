@@ -32,7 +32,7 @@ WORKDIR /src/engine
 # The "web" target uses browser-native loaders for audio/image decoding, so
 # nothing extra is needed beyond what the emsdk image has.
 RUN make FTE_TARGET=web makelibs \
-    && make -j"$(nproc)" FTE_TARGET=web gl-rel
+	&& make -j"$(nproc)" FTE_TARGET=web gl-rel
 
 # The browser client, as a bare filesystem: both the final image's source for
 # these files and the `--target wasm` export CI uses.
@@ -49,17 +49,17 @@ ARG TARGETARCH
 # instead (the cross packages work natively on an arm64 host). gcc-multilib
 # only exists on amd64.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates git build-essential automake libtool \
-        p7zip-full zip wget pkg-config \
-        mesa-common-dev libasound2-dev libxcursor-dev libgnutls28-dev zlib1g-dev \
-    && if [ "$TARGETARCH" = arm64 ]; then \
-        apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu g++-aarch64-linux-gnu; \
-        echo linux_arm64 > /fte_target; \
-    else \
-        apt-get install -y --no-install-recommends gcc-multilib g++-multilib; \
-        echo linux64 > /fte_target; \
-    fi \
-    && rm -rf /var/lib/apt/lists/*
+		ca-certificates git build-essential automake libtool \
+		p7zip-full zip wget pkg-config \
+		mesa-common-dev libasound2-dev libxcursor-dev libgnutls28-dev zlib1g-dev \
+	&& if [ "$TARGETARCH" = arm64 ]; then \
+		apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu g++-aarch64-linux-gnu; \
+		echo linux_arm64 > /fte_target; \
+	else \
+		apt-get install -y --no-install-recommends gcc-multilib g++-multilib; \
+		echo linux64 > /fte_target; \
+	fi \
+	&& rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 --branch "$FTEQW_REF" https://github.com/fte-team/fteqw.git /src
 WORKDIR /src/engine
 # engine/Makefile fetches libpng from prdownloads.sourceforge.net, which is
@@ -67,8 +67,8 @@ WORKDIR /src/engine
 # tarball already exists, so pre-seed it from GitHub's tag archive. Keep the
 # version in sync with PNGVER in engine/Makefile if FTEQW_REF changes.
 RUN wget --tries=5 --retry-connrefused --waitretry=3 -O libpng-1.6.45.tar.gz \
-        https://github.com/pnggroup/libpng/archive/refs/tags/v1.6.45.tar.gz \
-    && make FTE_TARGET=$(cat /fte_target) makelibs
+		https://github.com/pnggroup/libpng/archive/refs/tags/v1.6.45.tar.gz \
+	&& make FTE_TARGET=$(cat /fte_target) makelibs
 
 # --- sv-builder: the dedicated server (sv-rel, no client/GL objects) plus
 # fteqcc (qcc-rel), used below to compile quakec/basemod. Binary filenames
@@ -76,8 +76,8 @@ RUN wget --tries=5 --retry-connrefused --waitretry=3 -O libpng-1.6.45.tar.gz \
 FROM fte-src AS sv-builder
 RUN make -j"$(nproc)" FTE_TARGET=$(cat /fte_target) sv-rel qcc-rel
 RUN SV_BIN="$(find release -maxdepth 1 -type f -name '*-sv*' | head -n1)" \
-    && test -n "$SV_BIN" \
-    && cp "$SV_BIN" release/fteqw-server-bin
+	&& test -n "$SV_BIN" \
+	&& cp "$SV_BIN" release/fteqw-server-bin
 
 # --- master-builder: ftemaster, the WebRTC/ICE broker and legacy master
 # server (engine/Makefile's "master-rel", -DMASTERONLY). Built from its own
@@ -85,8 +85,8 @@ RUN SV_BIN="$(find release -maxdepth 1 -type f -name '*-sv*' | head -n1)" \
 FROM fte-src AS master-builder
 RUN make -j"$(nproc)" FTE_TARGET=$(cat /fte_target) master-rel
 RUN MASTER_BIN="$(find release -maxdepth 1 -type f -name 'ftemaster*' | head -n1)" \
-    && test -n "$MASTER_BIN" \
-    && cp "$MASTER_BIN" release/ftemaster-bin
+	&& test -n "$MASTER_BIN" \
+	&& cp "$MASTER_BIN" release/ftemaster-bin
 
 # Every gamecode-* stage stages its output under /out/, laid out as an
 # exact mirror of the final image's filesystem, so the final stage can copy
@@ -99,10 +99,10 @@ RUN MASTER_BIN="$(find release -maxdepth 1 -type f -name 'ftemaster*' | head -n1
 FROM sv-builder AS gamecode-qw
 WORKDIR /src/quakec/basemod
 RUN QCC_BIN="$(find /src/engine/release -maxdepth 1 -type f -name 'fteqcc*' -executable | head -n1)" \
-    && test -n "$QCC_BIN" \
-    && "$QCC_BIN" progs.src
+	&& test -n "$QCC_BIN" \
+	&& "$QCC_BIN" progs.src
 RUN mkdir -p /out/fte/qw \
-    && cp qwprogs.dat /out/fte/qw/qwprogs.dat
+	&& cp qwprogs.dat /out/fte/qw/qwprogs.dat
 
 # --- gamecode-quake2: Quake II's gamecode is a natively-compiled shared
 # library fteqw dlopen()s (SVQ2_GetGameAPI) and ships none of its own. The
@@ -123,41 +123,41 @@ ARG CTF_REF=CTF_1_13
 ARG AQ2TNG_REF=472459e5ebf7955588d57c9d89216b1c134d5fa5
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates git build-essential \
-    && rm -rf /var/lib/apt/lists/*
+		ca-certificates git build-essential \
+	&& rm -rf /var/lib/apt/lists/*
 
 RUN git clone --depth 1 --branch "$YQUAKE2_REF" https://github.com/yquake2/yquake2.git /src-yq2
 RUN git clone --depth 1 --branch "$ROGUE_REF" https://github.com/yquake2/rogue.git /src-rogue
 RUN git clone --depth 1 --branch "$XATRIX_REF" https://github.com/yquake2/xatrix.git /src-xatrix
 RUN git clone --depth 1 --branch "$CTF_REF" https://github.com/yquake2/ctf.git /src-ctf
 RUN mkdir /src-aq2tng && cd /src-aq2tng \
-    && git init -q \
-    && git remote add origin https://github.com/aq2-tng/aq2-tng.git \
-    && git fetch --depth 1 origin "$AQ2TNG_REF" \
-    && git checkout -q FETCH_HEAD
+	&& git init -q \
+	&& git remote add origin https://github.com/aq2-tng/aq2-tng.git \
+	&& git fetch --depth 1 origin "$AQ2TNG_REF" \
+	&& git checkout -q FETCH_HEAD
 
 RUN mkdir -p /out/usr/local/bin
 
 WORKDIR /src-yq2
 RUN make game \
-    && cp release/baseq2/game.so /out/usr/local/bin/libgame_baseq2.so
+	&& cp release/baseq2/game.so /out/usr/local/bin/libgame_baseq2.so
 
 WORKDIR /src-rogue
 RUN make \
-    && cp release/game.so /out/usr/local/bin/libgame_rogue.so
+	&& cp release/game.so /out/usr/local/bin/libgame_rogue.so
 
 WORKDIR /src-xatrix
 RUN make \
-    && cp release/game.so /out/usr/local/bin/libgame_xatrix.so
+	&& cp release/game.so /out/usr/local/bin/libgame_xatrix.so
 
 WORKDIR /src-ctf
 RUN make \
-    && cp release/game.so /out/usr/local/bin/libgame_ctf.so
+	&& cp release/game.so /out/usr/local/bin/libgame_ctf.so
 
 # aq2-tng builds in its source/ dir and names its output game<arch>.so.
 WORKDIR /src-aq2tng/source
 RUN make \
-    && cp "$(ls game*.so | head -n1)" /out/usr/local/bin/libgame_action.so
+	&& cp "$(ls game*.so | head -n1)" /out/usr/local/bin/libgame_action.so
 
 # --- Final image
 FROM ghcr.io/linuxserver/baseimage-ubuntu:noble
@@ -169,15 +169,15 @@ LABEL org.opencontainers.image.source="https://github.com/BenMcLean/cloudyquake"
 # nginx from nginx.org rather than Ubuntu's own package, because only
 # nginx.org ships nginx-module-njs (used by nginx/auth.js).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        curl gnupg ca-certificates gettext-base \
-    && curl -fsSL https://nginx.org/keys/nginx_signing.key \
-        | gpg --dearmor -o /usr/share/keyrings/nginx-archive-keyring.gpg \
-    && echo "deb [signed-by=/usr/share/keyrings/nginx-archive-keyring.gpg] http://nginx.org/packages/ubuntu noble nginx" \
-        > /etc/apt/sources.list.d/nginx.list \
-    && apt-get update && apt-get install -y --no-install-recommends \
-        nginx nginx-module-njs \
-    && apt-get purge -y gnupg && apt-get autoremove -y \
-    && rm -rf /var/lib/apt/lists/* /etc/nginx/conf.d /tmp/*
+		curl gnupg ca-certificates gettext-base \
+	&& curl -fsSL https://nginx.org/keys/nginx_signing.key \
+		| gpg --dearmor -o /usr/share/keyrings/nginx-archive-keyring.gpg \
+	&& echo "deb [signed-by=/usr/share/keyrings/nginx-archive-keyring.gpg] http://nginx.org/packages/ubuntu noble nginx" \
+		> /etc/apt/sources.list.d/nginx.list \
+	&& apt-get update && apt-get install -y --no-install-recommends \
+		nginx nginx-module-njs \
+	&& apt-get purge -y gnupg && apt-get autoremove -y \
+	&& rm -rf /var/lib/apt/lists/* /etc/nginx/conf.d /tmp/*
 
 COPY --from=sv-builder /src/engine/release/fteqw-server-bin /usr/local/bin/fteqw-server
 COPY --from=master-builder /src/engine/release/ftemaster-bin /usr/local/bin/ftemaster
@@ -194,7 +194,7 @@ COPY --from=gamecode-quake2 /out/ /
 COPY root/ /
 
 RUN chmod +x /usr/local/bin/fteqw-server /usr/local/bin/ftemaster /usr/local/bin/healthcheck \
-    && find /etc/s6-overlay/s6-rc.d -type f -name run -exec chmod +x {} +
+	&& find /etc/s6-overlay/s6-rc.d -type f -name run -exec chmod +x {} +
 
 # Make a failed init (e.g. neither NET_ICE_BROKER nor WS_URL set) stop the
 # container instead of leaving it half-running.

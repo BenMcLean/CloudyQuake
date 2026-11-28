@@ -1,0 +1,25 @@
+# https://editorconfig.org
+
+# Stop here, so that settings from parent folders don't apply.
+root = true
+
+[*]
+charset = utf-8
+# Matches .gitattributes. CRLF breaks scripts inside the Linux container.
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = tab
+indent_size = 4
+tab_width = 4
+
+# YAML doesn't allow tabs.
+[*.{yml,yaml}]
+indent_style = space
+indent_size = 2
+
+# Spaces keep Markdown lists and embedded YAML examples intact.
+[*.md]
+indent_style = space
+indent_size = 2
+trim_trailing_whitespace = false

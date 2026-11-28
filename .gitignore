@@ -1,4 +1,6 @@
 .env
+cloudyquake-lan.ps1
+cloudyquake-lan.sh
 paks/*
 !paks/.gitkeep
 config/

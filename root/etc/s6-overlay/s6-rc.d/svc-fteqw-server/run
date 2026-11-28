@@ -13,8 +13,8 @@ set --
 # GAMEDIRS stack on top, in order. init-cloudyquake-config already
 # symlinked whichever of them exist.
 for gd in ${GAMEDIRS:-}; do
-    gd=$(printf '%s' "$gd" | tr '[:upper:]' '[:lower:]')
-    [ -e "$BASEDIR/$gd" ] && set -- "$@" -game "$gd"
+	gd=$(printf '%s' "$gd" | tr '[:upper:]' '[:lower:]')
+	[ -e "$BASEDIR/$gd" ] && set -- "$@" -game "$gd"
 done
 
 # WebRTC: the bundled ftemaster runs in this same container. net_ice_broker
@@ -27,20 +27,20 @@ done
 # would report this server's public address as 127.0.0.1. Set FTEMASTER_HOST
 # to override (e.g. to a hostname that hairpins through your router).
 if [ -n "${NET_ICE_BROKER:-}" ]; then
-    NET_ICE_NAME="${NET_ICE_NAME:-/cloudyquake}"
-    FTEMASTER_PORT="${FTEMASTER_PORT:-27950}"
-    FTEMASTER_HOST="${FTEMASTER_HOST:-$(hostname -i | awk '{print $1}')}"
-    FTEMASTER_HOST="${FTEMASTER_HOST:-127.0.0.1}"
+	NET_ICE_NAME="${NET_ICE_NAME:-/cloudyquake}"
+	FTEMASTER_PORT="${FTEMASTER_PORT:-27950}"
+	FTEMASTER_HOST="${FTEMASTER_HOST:-$(hostname -i | awk '{print $1}')}"
+	FTEMASTER_HOST="${FTEMASTER_HOST:-127.0.0.1}"
 
-    # s6 has no readiness notification for ftemaster here, and the server
-    # silently never retries a failed broker connection.
-    for _ in $(seq 1 60); do
-        (exec 3<>"/dev/tcp/$FTEMASTER_HOST/$FTEMASTER_PORT") 2>/dev/null && break
-        sleep 0.5
-    done
+	# s6 has no readiness notification for ftemaster here, and the server
+	# silently never retries a failed broker connection.
+	for _ in $(seq 1 60); do
+		(exec 3<>"/dev/tcp/$FTEMASTER_HOST/$FTEMASTER_PORT") 2>/dev/null && break
+		sleep 0.5
+	done
 
-    set -- "$@" +set net_ice_broker "tcp://$FTEMASTER_HOST:$FTEMASTER_PORT"
-    set -- "$@" +set sv_port_rtc "$NET_ICE_NAME"
+	set -- "$@" +set net_ice_broker "tcp://$FTEMASTER_HOST:$FTEMASTER_PORT"
+	set -- "$@" +set sv_port_rtc "$NET_ICE_NAME"
 fi
 
 # Forced flags run before SERVER_ARGS so that SERVER_ARGS's own +map/+set

@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# Lets this Linux PC play CloudyQuake in Chrome, Chromium or Edge from inside
+# the LAN, on a router without NAT loopback. Run again if the server's LAN
+# address changes, and run with --remove before using this PC on another
+# network. Flatpak browsers don't read the policy files this writes.
+#
+# Copy this file to cloudyquake-lan.sh (which git ignores), then either change
+# the example.com defaults below or pass --web, --broker and --game.
+#
+#   sudo bash cloudyquake-lan.sh myserver                # LAN hostname
+#   sudo bash cloudyquake-lan.sh 10.0.0.5                # or LAN IP
+#   sudo bash cloudyquake-lan.sh myserver --proxy other  # TLS proxy elsewhere
+#   sudo bash cloudyquake-lan.sh --remove                # undo everything
+set -euo pipefail
+umask 022
+
+# The public hostnames, as described under "Hostnames" in the README.
+web_name='quake.example.com'
+broker_name='quakebroker.example.com'
+game_name='quakeserver.example.com'
+
+server=''   # LAN hostname or IP of the CloudyQuake machine
+proxy=''    # only if the TLS reverse proxy is elsewhere
+remove=false
+
+hosts_file=/etc/hosts
+tag='# cloudyquake-lan'
+firewall_state=/var/lib/cloudyquake-lan.firewall
+policy_dirs=(
+	/etc/opt/chrome/policies/managed
+	/etc/chromium/policies/managed
+	/etc/chromium-browser/policies/managed
+	/etc/opt/edge/policies/managed
+)
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+warn() { echo "WARNING: $*" >&2; }
+usage() { echo "Usage: sudo bash $0 SERVER [--proxy HOST] [--web NAME] [--broker NAME] [--game NAME] | --remove"; }
+
+while [ $# -gt 0 ]; do
+	case $1 in
+		--proxy)  proxy=${2:?--proxy needs a value}; shift 2 ;;
+		--web)    web_name=${2:?--web needs a value}; shift 2 ;;
+		--broker) broker_name=${2:?--broker needs a value}; shift 2 ;;
+		--game)   game_name=${2:?--game needs a value}; shift 2 ;;
+		--remove) remove=true; shift ;;
+		-h|--help) usage; exit 0 ;;
+		-*) die "Unknown option '$1'." ;;
+		*)  [ -z "$server" ] || die "Only one server can be given."; server=$1; shift ;;
+	esac
+done
+
+# All private IPv4 addresses for a hostname or IP, one per line.
+resolve_lan() {
+	local all
+	all=$(getent ahostsv4 "$1" | awk '!seen[$1]++ { print $1 }') ||
+		die "Can't resolve '$1'. Check the name, or use its IP address."
+	grep -E '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)' <<<"$all" ||
+		die "'$1' has no private IPv4 address (got: ${all//$'\n'/ })."
+}
+
+tcp_open() { timeout 2 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$1" "$2" 2>/dev/null; }
+
+firewalld_rule() {
+	echo "rule family=\"ipv4\" source address=\"$1\" port port=\"1024-65535\" protocol=\"udp\" accept"
+}
+
+# Let the server's UDP packets in. Only rules added here are recorded, so
+# --remove leaves any rules you already had.
+open_firewall() {
+	local ip=$1 dev zone rule out
+	if command -v ufw >/dev/null && LC_ALL=C ufw status | grep -q '^Status: active'; then
+		out=$(LC_ALL=C ufw allow proto udp from "$ip" to any comment cloudyquake-lan)
+		if grep -q '^Rule added' <<<"$out"; then echo "ufw $ip" >>"$firewall_state"; fi
+	elif command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
+		dev=$(ip -4 route get "$ip" | awk '{ for (i = 1; i < NF; i++) if ($i == "dev") { print $(i+1); exit } }')
+		if ! zone=$(firewall-cmd --get-zone-of-interface="$dev" 2>/dev/null); then
+			zone=$(firewall-cmd --get-default-zone)
+		fi
+		rule=$(firewalld_rule "$ip")
+		if ! firewall-cmd --permanent --zone="$zone" --query-rich-rule="$rule" >/dev/null; then
+			firewall-cmd --permanent --zone="$zone" --add-rich-rule="$rule" >/dev/null
+			echo "firewalld $ip $zone" >>"$firewall_state"
+			firewall-cmd --zone="$zone" --add-rich-rule="$rule" >/dev/null
+		fi
+	else
+		warn "No active ufw or firewalld found. If you use another firewall, allow inbound UDP from $ip."
+	fi
+}
+
+close_firewall() {
+	local kind ip zone rule
+	[ -f "$firewall_state" ] || return 0
+	while read -r kind ip zone; do
+		case $kind in
+			ufw)
+				ufw delete allow proto udp from "$ip" to any </dev/null >/dev/null ||
+					warn "Couldn't remove the ufw rule for $ip." ;;
+			firewalld)
+				rule=$(firewalld_rule "$ip")
+				firewall-cmd --permanent --zone="$zone" --remove-rich-rule="$rule" </dev/null >/dev/null ||
+					warn "Couldn't remove the firewalld rule for $ip."
+				# Fails harmlessly if a reboot or reload already dropped it.
+				firewall-cmd --zone="$zone" --remove-rich-rule="$rule" </dev/null >/dev/null 2>&1 || true ;;
+		esac
+	done <"$firewall_state"
+	rm -f "$firewall_state"
+}
+
+if ! $remove && [ -z "$server" ]; then usage >&2; exit 1; fi
+[ "$(id -u)" -eq 0 ] || die "Run this with sudo."
+
+# Look everything up before changing anything.
+if ! $remove; then
+	server_addresses=$(resolve_lan "$server")
+	proxy=${proxy:-$server}
+	proxy_candidates=$(resolve_lan "$proxy")
+	# A machine can have several addresses; use one where the proxy answers.
+	proxy_address=''
+	for ip in $proxy_candidates; do
+		if tcp_open "$ip" 443; then proxy_address=$ip; break; fi
+	done
+	[ -n "$proxy_address" ] || die "Nothing answers on TCP port 443 at '$proxy'."
+	if grep -qxF "$proxy_address" <<<"$server_addresses"; then
+		game_address=$proxy_address
+	else
+		game_address=${server_addresses%%$'\n'*}
+	fi
+fi
+
+# Clear anything from an earlier run.
+new_hosts=$(mktemp)
+trap 'rm -f "$new_hosts"' EXIT
+awk -v tag="$tag" 'index($0, tag) == 0' "$hosts_file" >"$new_hosts"
+close_firewall
+for dir in "${policy_dirs[@]}"; do rm -f "$dir/cloudyquake-lan.json"; done
+
+if ! $remove; then
+	added="$proxy_address $web_name $tag
+$proxy_address $broker_name $tag
+$game_address $game_name $tag"
+	echo "$added" >>"$new_hosts"
+fi
+
+# Overwrite in place, which keeps the file's owner, mode and security label.
+cat "$new_hosts" >"$hosts_file"
+
+if ! $remove; then
+	for dir in "${policy_dirs[@]}"; do
+		mkdir -p "$dir"
+		printf '{ "WebRtcLocalIpsAllowedUrls": ["https://%s"] }\n' "$web_name" >"$dir/cloudyquake-lan.json"
+	done
+	for ip in $server_addresses; do open_firewall "$ip"; done
+fi
+
+if command -v resolvectl >/dev/null; then resolvectl flush-caches 2>/dev/null || true; fi
+if command -v nscd >/dev/null; then nscd -i hosts 2>/dev/null || true; fi
+
+if $remove; then echo "Removed the LAN overrides."; else echo "$added"; fi
+echo "Quit your browser completely and reopen it."

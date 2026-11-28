@@ -30,50 +30,50 @@
 var MAX_PLAYER_NAME = 31; // net.h's MAXCLIENTUSERINFO-adjacent name limits are generous; this is a sane display cap, not an engine one.
 
 function useLoginName() {
-    return (process.env.USE_LOGIN_NAME || '').toLowerCase() !== 'false';
+	return (process.env.USE_LOGIN_NAME || '').toLowerCase() !== 'false';
 }
 
 function authRequired() {
-    return !!process.env.PASSWORD || useLoginName();
+	return !!process.env.PASSWORD || useLoginName();
 }
 
 function credentials(r) {
-    var header = r.headersIn.Authorization;
-    if (!header || header.indexOf('Basic ') !== 0) {
-        return null;
-    }
+	var header = r.headersIn.Authorization;
+	if (!header || header.indexOf('Basic ') !== 0) {
+		return null;
+	}
 
-    var decoded;
-    try {
-        decoded = Buffer.from(header.slice(6), 'base64').toString();
-    } catch (e) {
-        return null;
-    }
+	var decoded;
+	try {
+		decoded = Buffer.from(header.slice(6), 'base64').toString();
+	} catch (e) {
+		return null;
+	}
 
-    var sep = decoded.indexOf(':');
-    if (sep < 0) {
-        return null;
-    }
+	var sep = decoded.indexOf(':');
+	if (sep < 0) {
+		return null;
+	}
 
-    var user = decoded.slice(0, sep).replace(/[\x00-\x1f\x7f]/g, '').slice(0, MAX_PLAYER_NAME);
-    var pass = decoded.slice(sep + 1);
+	var user = decoded.slice(0, sep).replace(/[\x00-\x1f\x7f]/g, '').slice(0, MAX_PLAYER_NAME);
+	var pass = decoded.slice(sep + 1);
 
-    return { user: user, pass: pass };
+	return { user: user, pass: pass };
 }
 
 // Compares without bailing out at the first differing character, so response
 // time doesn't leak how much of a guess was right.
 function safeEqual(a, b) {
-    var diff = a.length ^ b.length;
-    var n = Math.max(a.length, b.length);
-    for (var i = 0; i < n; i++) {
-        diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
-    }
-    return diff === 0;
+	var diff = a.length ^ b.length;
+	var n = Math.max(a.length, b.length);
+	for (var i = 0; i < n; i++) {
+		diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+	}
+	return diff === 0;
 }
 
 function isBlank(s) {
-    return /^\s*$/.test(s);
+	return /^\s*$/.test(s);
 }
 
 // Returns { playerName } on success (playerName is null when USE_LOGIN_NAME
@@ -81,22 +81,22 @@ function isBlank(s) {
 // both cases the caller falls back to fteqw's own default player name), or
 // null if the request should be rejected.
 function authenticate(r) {
-    if (!authRequired()) {
-        return { playerName: null };
-    }
+	if (!authRequired()) {
+		return { playerName: null };
+	}
 
-    var creds = credentials(r);
-    if (!creds) {
-        return null;
-    }
+	var creds = credentials(r);
+	if (!creds) {
+		return null;
+	}
 
-    var required = process.env.PASSWORD;
-    if (required && !safeEqual(creds.pass, required)) {
-        return null;
-    }
+	var required = process.env.PASSWORD;
+	if (required && !safeEqual(creds.pass, required)) {
+		return null;
+	}
 
-    var playerName = useLoginName() && !isBlank(creds.user) ? creds.user : null;
-    return { playerName: playerName };
+	var playerName = useLoginName() && !isBlank(creds.user) ? creds.user : null;
+	return { playerName: playerName };
 }
 
 var PAK_ROOT = '/paks';
@@ -110,7 +110,7 @@ var PAK_ROOT = '/paks';
 // engine, which live entirely in SERVER_ARGS/CLIENT_ARGS instead. See
 // .env.example's BASE_GAMEDIR comment.
 function baseGamedir() {
-    return (process.env.BASE_GAMEDIR || 'id1').toLowerCase();
+	return (process.env.BASE_GAMEDIR || 'id1').toLowerCase();
 }
 
 // Case-insensitively finds `canon` among PAK_ROOT's own top-level
@@ -123,19 +123,19 @@ function baseGamedir() {
 // what stands in for that. Mirrors svc-fteqw-server's own
 // link_gamedir(), which does the same match for the same reason.
 function findGamedirRealName(canon) {
-    var fs = require('fs');
-    var entries;
-    try {
-        entries = fs.readdirSync(PAK_ROOT);
-    } catch (e) {
-        return null;
-    }
-    for (var i = 0; i < entries.length; i++) {
-        if (entries[i].toLowerCase() === canon) {
-            return entries[i];
-        }
-    }
-    return null;
+	var fs = require('fs');
+	var entries;
+	try {
+		entries = fs.readdirSync(PAK_ROOT);
+	} catch (e) {
+		return null;
+	}
+	for (var i = 0; i < entries.length; i++) {
+		if (entries[i].toLowerCase() === canon) {
+			return entries[i];
+		}
+	}
+	return null;
 }
 
 // Recursively walks `dir` (an on-disk path), adding every file found -
@@ -147,29 +147,29 @@ function findGamedirRealName(canon) {
 // already-lowercased, to match fteqw's own path separator/casing
 // convention regardless of the real filenames' casing or the host OS.
 function walkGameFiles(canon, realName, dir, relPrefix, out) {
-    var fs = require('fs');
-    var entries;
-    try {
-        entries = fs.readdirSync(dir);
-    } catch (e) {
-        return;
-    }
-    for (var i = 0; i < entries.length; i++) {
-        var name = entries[i];
-        var full = dir + '/' + name;
-        var stat;
-        try {
-            stat = fs.statSync(full);
-        } catch (e) {
-            continue;
-        }
-        var rel = relPrefix + name.toLowerCase();
-        if (stat.isDirectory()) {
-            walkGameFiles(canon, realName, full, rel + '/', out);
-        } else if (stat.isFile()) {
-            out[canon + '/' + rel] = 'paks/' + realName + '/' + relPrefix + name;
-        }
-    }
+	var fs = require('fs');
+	var entries;
+	try {
+		entries = fs.readdirSync(dir);
+	} catch (e) {
+		return;
+	}
+	for (var i = 0; i < entries.length; i++) {
+		var name = entries[i];
+		var full = dir + '/' + name;
+		var stat;
+		try {
+			stat = fs.statSync(full);
+		} catch (e) {
+			continue;
+		}
+		var rel = relPrefix + name.toLowerCase();
+		if (stat.isDirectory()) {
+			walkGameFiles(canon, realName, full, rel + '/', out);
+		} else if (stat.isFile()) {
+			out[canon + '/' + rel] = 'paks/' + realName + '/' + relPrefix + name;
+		}
+	}
 }
 
 // Lists every file anywhere under PAK_ROOT/<realGamedirName>/, however
@@ -187,37 +187,37 @@ function walkGameFiles(canon, realName, dir, relPrefix, out) {
 // yields no files rather than an error - config() still returns
 // successfully with whatever it did find.
 function listGameFiles(canon) {
-    var realName = findGamedirRealName(canon);
-    var out = {};
-    if (!realName) {
-        return out;
-    }
-    walkGameFiles(canon, realName, PAK_ROOT + '/' + realName, '', out);
-    return out;
+	var realName = findGamedirRealName(canon);
+	var out = {};
+	if (!realName) {
+		return out;
+	}
+	walkGameFiles(canon, realName, PAK_ROOT + '/' + realName, '', out);
+	return out;
 }
 
 // Failed/missing credentials go through @unauthorized (see nginx.conf),
 // which rate-limits per client address so passwords can't be guessed fast.
 function unauthorized(r) {
-    r.internalRedirect('@unauthorized');
+	r.internalRedirect('@unauthorized');
 }
 
 // location / - static site assets.
 function serve(r) {
-    if (!authenticate(r)) {
-        unauthorized(r);
-        return;
-    }
-    r.internalRedirect('@content');
+	if (!authenticate(r)) {
+		unauthorized(r);
+		return;
+	}
+	r.internalRedirect('@content');
 }
 
 // location /paks/ - pak0.pak/pak1.pak/etc. on the mounted volume.
 function servePaks(r) {
-    if (!authenticate(r)) {
-        unauthorized(r);
-        return;
-    }
-    r.internalRedirect('@paks');
+	if (!authenticate(r)) {
+		unauthorized(r);
+		return;
+	}
+	r.internalRedirect('@paks');
 }
 
 // location = /config.json - regenerated per-request so it can embed the
@@ -225,56 +225,56 @@ function servePaks(r) {
 // config.base.json, written once at container start by init-cloudyquake-config
 // (see CONFIG_BASE_PATH there) from the same env vars as before.
 function config(r) {
-    var auth = authenticate(r);
-    if (!auth) {
-        unauthorized(r);
-        return;
-    }
+	var auth = authenticate(r);
+	if (!auth) {
+		unauthorized(r);
+		return;
+	}
 
-    var fs = require('fs');
-    var base;
-    try {
-        base = JSON.parse(fs.readFileSync('/run/cloudyquake/config.base.json'));
-    } catch (e) {
-        r.return(500, 'config.base.json missing or invalid: ' + e.message + '\n');
-        return;
-    }
-    if (auth.playerName) {
-        base.playerName = auth.playerName;
-    }
-    // The QuakeWorld join password, handed to this already-authenticated
-    // client so app.js can stuff it as "+password" - see the file-level
-    // comment above for why this can't just ride along on the WebSocket
-    // handshake itself.
-    base.password = process.env.PASSWORD || '';
+	var fs = require('fs');
+	var base;
+	try {
+		base = JSON.parse(fs.readFileSync('/run/cloudyquake/config.base.json'));
+	} catch (e) {
+		r.return(500, 'config.base.json missing or invalid: ' + e.message + '\n');
+		return;
+	}
+	if (auth.playerName) {
+		base.playerName = auth.playerName;
+	}
+	// The QuakeWorld join password, handed to this already-authenticated
+	// client so app.js can stuff it as "+password" - see the file-level
+	// comment above for why this can't just ride along on the WebSocket
+	// handshake itself.
+	base.password = process.env.PASSWORD || '';
 
-    // Named so site/app.js can build a useful error message if it's
-    // missing, without needing to know anything about "which game" this
-    // is - see baseGamedir() above.
-    base.baseGamedir = baseGamedir();
+	// Named so site/app.js can build a useful error message if it's
+	// missing, without needing to know anything about "which game" this
+	// is - see baseGamedir() above.
+	base.baseGamedir = baseGamedir();
 
-    // The base gamedir (BASE_GAMEDIR, "id1" by default) is always served;
-    // GAMEDIRS (same var fteqw-server reads, see svc-fteqw-server)
-    // optionally adds any number of further gamedirs (a mission pack, a
-    // mod, a map pack, ...) on top, in order, matching the extra "-game"
-    // flags it stacks server-side. Discovered fresh per-request (cheap - a
-    // couple of readdirSync calls on a handful of gamedirs) rather than
-    // once at container start, so a pak dropped into a running server's
-    // volume shows up without a restart.
-    var gamedirs = (process.env.GAMEDIRS || '').toLowerCase().split(/\s+/).filter(Boolean);
-    var gameFiles = listGameFiles(baseGamedir());
-    for (var i = 0; i < gamedirs.length; i++) {
-        var extra = listGameFiles(gamedirs[i]);
-        for (var key in extra) {
-            gameFiles[key] = extra[key];
-        }
-    }
-    base.gameFiles = gameFiles;
-    base.gamedirs = gamedirs;
+	// The base gamedir (BASE_GAMEDIR, "id1" by default) is always served;
+	// GAMEDIRS (same var fteqw-server reads, see svc-fteqw-server)
+	// optionally adds any number of further gamedirs (a mission pack, a
+	// mod, a map pack, ...) on top, in order, matching the extra "-game"
+	// flags it stacks server-side. Discovered fresh per-request (cheap - a
+	// couple of readdirSync calls on a handful of gamedirs) rather than
+	// once at container start, so a pak dropped into a running server's
+	// volume shows up without a restart.
+	var gamedirs = (process.env.GAMEDIRS || '').toLowerCase().split(/\s+/).filter(Boolean);
+	var gameFiles = listGameFiles(baseGamedir());
+	for (var i = 0; i < gamedirs.length; i++) {
+		var extra = listGameFiles(gamedirs[i]);
+		for (var key in extra) {
+			gameFiles[key] = extra[key];
+		}
+	}
+	base.gameFiles = gameFiles;
+	base.gamedirs = gamedirs;
 
-    r.headersOut['Content-Type'] = 'application/json';
-    r.headersOut['Cache-Control'] = 'no-store';
-    r.return(200, JSON.stringify(base));
+	r.headersOut['Content-Type'] = 'application/json';
+	r.headersOut['Cache-Control'] = 'no-store';
+	r.return(200, JSON.stringify(base));
 }
 
 export default { serve, servePaks, config };

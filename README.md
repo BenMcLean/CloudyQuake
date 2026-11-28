@@ -478,7 +478,7 @@ that.
 
 Every file anywhere inside `id1/` or a gamedir folder you've listed in
 `GAMEDIRS` - however deeply nested - is served to the browser client
-(found dynamically per-request by `nginx/auth.js` - drop a new file in,
+(found dynamically per-request by `nginx`'s `auth.js` - drop a new file in,
 at any depth, and it's picked up without a restart): packed
 `pak0.pak`/`pak1.pak`/etc., a mod's own loose `config.cfg`/`autoexec.cfg`,
 loose maps/textures/sounds under `maps/`/`sound/`/etc. (common when a
@@ -528,10 +528,6 @@ web site and both WebSocket endpoints need to sit behind something that
 terminates TLS. The examples below use **nginx-proxy-manager** (NPM); Caddy,
 Traefik or a hand-written nginx work the same way. A local reverse proxy
 adds microseconds; it's nothing like routing through a CDN.
-
-> **Status:** the WebRTC setup is worked out from fteqw's source and a
-> same-machine Docker test. It has **not** yet been verified end-to-end on a
-> real deployment, so check it with `net_ice_debug 2` (below) the first time.
 
 ### Hostnames
 
@@ -671,11 +667,11 @@ Works, with a local-only wrinkle or two:
 ## Troubleshooting
 
 - **Browser client connects then immediately gets kicked/rejected**: check
-  `PASSWORD` matches between `.env`'s single shared value and what you typed
-  at the login prompt - `nginx/auth.js` hands the same secret to the
-  already-authenticated browser via `/config.json` for it to send as
-  `+password`, so a mismatch here usually means stale `.env` values from
-  before a `docker compose up` that didn't recreate the container.
+  `PASSWORD` matches what you typed at the login prompt - `nginx`'s `auth.js`
+  hands the same secret to the already-authenticated browser via
+  `/config.json` for it to send as `+password`, so a mismatch here usually
+  means stale settings from before a `docker compose up` that didn't recreate
+  the container.
 - **Connection fails only through the reverse proxy, works fine hitting the
   container's port directly**: almost always the "Websockets Support" toggle
   in nginx-proxy-manager (or the equivalent `proxy_set_header
@@ -683,8 +679,7 @@ Works, with a local-only wrinkle or two:
   broker or game-server host - see [Reverse proxy](#reverse-proxy-nginx-proxy-manager).
 - **WebRTC connect fails/times out**: check, in order:
   1. `docker compose logs cloudyquake` should show `Publicly listening on
-     /<name>`. If it doesn't, the server never registered with the broker
-     (see the `tcp://`/trailing-slash note above).
+     /<name>`. If it doesn't, the server never registered with the broker.
   2. Set `net_ice_debug 2` and look at the candidates the server logs. If
      the browser only offers `.local` (mDNS) and Docker-gateway addresses,
      it's the local Docker Desktop case above.
